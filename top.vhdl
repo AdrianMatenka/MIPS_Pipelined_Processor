@@ -1,13 +1,3 @@
-----------------------------------------------------------------------------------
--- Author: Adrian Mateńka
--- Date: 16.05.2026
--- Project Name: MIPS Multi-Cycle Processor
--- Module Name: top - struct
--- Description: Complete Top-Level System wrapper. It encapsulates the MIPS core 
---              processor and the unified instruction/data memory component,
---              forming a self-contained processing system.
-----------------------------------------------------------------------------------
-
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
 use IEEE.NUMERIC_STD.ALL;
@@ -15,10 +5,7 @@ use STD.TEXTIO.ALL;
 
 entity top is
     port(
-        clk, reset : in  STD_LOGIC;
-        writedata  : out STD_LOGIC_VECTOR(31 downto 0);
-        adr        : out STD_LOGIC_VECTOR(31 downto 0);
-        memwrite   : out STD_LOGIC
+        CLK, RESET : in  STD_LOGIC
     );
 end top;
 
@@ -26,53 +13,73 @@ architecture struct of top is
     -- Component declaration for the multi-cycle MIPS core
     component mips
         port(
-            CLK, Reset  : in  STD_LOGIC;
-            -- External memory interface
-            RD          : in  STD_LOGIC_VECTOR(31 downto 0);
-            WE          : out STD_LOGIC;
-            ADR         : out STD_LOGIC_VECTOR(31 downto 0);
-            WD          : out STD_LOGIC_VECTOR(31 downto 0)
+            CLK, Reset          : in  STD_LOGIC;
+            -- External data memory interface
+            RD_Data             : in  STD_LOGIC_VECTOR(31 downto 0);
+            WE_Data             : out STD_LOGIC;
+            ADR_Data            : out STD_LOGIC_VECTOR(31 downto 0);
+            WD_Data             : out STD_LOGIC_VECTOR(31 downto 0);
+            -- External data memory interface
+            ADR_Instr           : out STD_LOGIC_VECTOR(31 downto 0);
+            RD_Instr            : in  STD_LOGIC_VECTOR(31 downto 0)
         );
     end component;
 
-    -- Component declaration for the simulation RAM block
-    component mem
+    -- Component declaration for the simulation data memory block
+    component data_memory
         port(
-            clk, we : in  STD_LOGIC;
-            a, wd   : in  STD_LOGIC_VECTOR(31 downto 0);
-            rd      : out STD_LOGIC_VECTOR(31 downto 0)
+            CLK, WE     : in  STD_LOGIC;
+            A, WD       : in  STD_LOGIC_VECTOR(31 downto 0);
+            RD          : out STD_LOGIC_VECTOR(31 downto 0)
         );
     end component;
 
-    -- Interconnect signals mapping the processor interface to the memory bank
-    signal readdata_sig : STD_LOGIC_VECTOR(31 downto 0);
-    signal adr_sig      : STD_LOGIC_VECTOR(31 downto 0);
-    signal writedata_sig: STD_LOGIC_VECTOR(31 downto 0);
-    signal memwrite_sig : STD_LOGIC;
+    -- Component declaration for the simulation instruction memory block
+    component instr_memory
+        port(
+            CLK         : in STD_LOGIC;
+            A           : in  STD_LOGIC_VECTOR(31 downto 0);
+            RD          : out STD_LOGIC_VECTOR(31 downto 0)
+        );
+    end component;
+
+    -- Interconnect signals mapping the processor interface to the data memory bank
+    signal sig_RD_data      : STD_LOGIC_VECTOR(31 downto 0);
+    signal sig_Adr_data     : STD_LOGIC_VECTOR(31 downto 0);
+    signal sig_WD_data      : STD_LOGIC_VECTOR(31 downto 0);
+    signal sig_WE_data      : STD_LOGIC;
+
+    -- Interconnect signals mapping the processor interface to the instrction memory bank
+    signal sig_RD_instr     : STD_LOGIC_VECTOR(31 downto 0);
+    signal sig_Adr_instr    : STD_LOGIC_VECTOR(31 downto 0);
 
 begin
     -- Instantiating the MIPS processor core
     mips_inst: mips port map(
-        CLK         => clk,
-        Reset       => reset,
-        RD          => readdata_sig,
-        WE          => memwrite_sig,
-        ADR         => adr_sig,
-        WD          => writedata_sig
+        CLK             => CLK,
+        RESET           => RESET,
+        RD_Data         => sig_RD_data,
+        WE_Data         => sig_WE_data,
+        ADR_Data        => sig_Adr_data,
+        WD_Data         => sig_WD_data,
+        ADR_Instr       => sig_Adr_instr,
+        RD_Instr        => sig_RD_instr 
     );
 
-    -- Instantiating the integrated memory system
-    mem_inst: mem port map(
-        clk => clk,
-        we  => memwrite_sig,
-        a   => adr_sig,
-        wd  => writedata_sig,
-        rd  => readdata_sig
+    -- Instantiating the data memory system
+    mem_data_inst: data_memory port map(
+        CLK     => CLK,
+        WE      => sig_WE_data,
+        A       => sig_Adr_data,
+        WD      => sig_WD_data,
+        RD      => sig_RD_data
     );
 
-    -- Assigning internal monitor signals to external top-level ports
-    adr       <= adr_sig;
-    writedata <= writedata_sig;
-    memwrite  <= memwrite_sig;
+    -- Instantiating the instruction memory system
+    mem_instr_inst: instr_memory port map(
+        CLK     => CLK,
+        A       => sig_Adr_instr,
+        RD      => sig_RD_instr
+    );
 
 end struct;

@@ -1,12 +1,3 @@
-----------------------------------------------------------------------------------
--- Author: Adrian Mateńka
--- Date: 16.05.2026
--- Project Name: MIPS Multi-Cycle Processor
--- Module Name: alu - struct
--- Description: 32-bit Arithmetic Logic Unit (ALU) supporting arithmetic,
---              logical, comparison, and shift operations. Generates a Zero flag.
-----------------------------------------------------------------------------------
-
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
 use IEEE.NUMERIC_STD.ALL;

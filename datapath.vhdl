@@ -1,14 +1,3 @@
-----------------------------------------------------------------------------------
--- Author: Adrian Mateńka
--- Date: 16.05.2026
--- Project Name: MIPS Multi-Cycle Processor
--- Module Name: datapath - struct
--- Description: The main Datapath unit of the MIPS multi-cycle processor.
---              It interconnects the registers, ALU, multiplexers, and 
---              extension blocks to execute instructions by routing data 
---              correctly based on control signals.
-----------------------------------------------------------------------------------
-
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
 use IEEE.NUMERIC_STD.ALL;
@@ -16,32 +5,32 @@ use IEEE.NUMERIC_STD.ALL;
 entity datapath is
     port(
         -- Inputs
-        CLK             : in STD_LOGIC;
-        Reset           : in STD_LOGIC;
-
+        CLK                 : in STD_LOGIC;
+        Reset               : in STD_LOGIC;
         -- Signals from Control Unit
-        PCWrite         : in STD_LOGIC;
-        IRWrite         : in STD_LOGIC;
-        RegWrite        : in STD_LOGIC;
-        RegDst          : in STD_LOGIC;
-        MemtoReg        : in STD_LOGIC;
-        IorD            : in STD_LOGIC;
-        ALUSrcA         : in STD_LOGIC;
-        Branch          : in STD_LOGIC_VECTOR(1 downto 0);
-        LoadByte        : in STD_LOGIC;
-        ALUSrcB         : in STD_LOGIC_VECTOR(1 downto 0);
-        PCSrc           : in STD_LOGIC_VECTOR(1 downto 0);
-        ALUControl      : in STD_LOGIC_VECTOR(2 downto 0);
-
-        -- Signals from RAM memory
-        RD              : in STD_LOGIC_VECTOR(31 downto 0);
-        ADR             : out STD_LOGIC_VECTOR(31 downto 0);
-        WD              : out STD_LOGIC_VECTOR(31 downto 0);
-
+        RegWriteD           : in STD_LOGIC;
+        MemToRegD           : in STD_LOGIC;
+        MemWriteD           : in STD_LOGIC;
+        BranchD             : in STD_LOGIC;
+        ALUControlD         : in STD_LOGIC_VECTOR(2 downto 0);
+        ALUSrcD             : in STD_LOGIC;
+        RegDstD             : in STD_LOGIC;
+        JumpD               : in STD_LOGIC;
+        BranchBneD          : in STD_LOGIC;
+        JumpRegD            : in STD_LOGIC;
+        LoadByteD           : in STD_LOGIC;
+        LuiD                : in STD_LOGIC;
+        -- Signals from data memory
+        RD_Data             : in STD_LOGIC_VECTOR(31 downto 0);
+        ADR_Data            : out STD_LOGIC_VECTOR(31 downto 0);
+        WD_Data             : out STD_LOGIC_VECTOR(31 downto 0);
+        WE_Data             : out STD_LOGIC;
+        -- Signals from instruction memory
+        RD_Instr            : in STD_LOGIC_VECTOR(31 downto 0);
+        ADR_Instr           : out STD_LOGIC_VECTOR(31 downto 0);
         -- Back to Control Unit
-        Opcode          : out STD_LOGIC_VECTOR(5 downto 0);
-        Funct           : out STD_LOGIC_VECTOR(5 downto 0);
-        ZERO            : out STD_LOGIC
+        Opcode              : out STD_LOGIC_VECTOR(5 downto 0);
+        Funct               : out STD_LOGIC_VECTOR(5 downto 0)
     );
 end;
 
@@ -65,6 +54,14 @@ architecture struct of datapath is
         );
     end component;
 
+    component adder is
+        port(
+            Input1          : in STD_LOGIC_VECTOR(31 downto 0);
+            Input2          : in STD_LOGIC_VECTOR(31 downto 0);
+            Output          : out STD_LOGIC_VECTOR(31 downto 0)
+        );
+    end component;
+
     component register_file
         port(
             CLK                 : in STD_LOGIC;
@@ -75,22 +72,10 @@ architecture struct of datapath is
         );
     end component;
 
-    component sign_or_zero_extension
+    component sign_extension
         port(
             A                   : in STD_LOGIC_VECTOR(15 downto 0);
-            SIGNNEXT            : in STD_LOGIC;
             Y                   : out STD_LOGIC_VECTOR(31 downto 0)
-        );
-    end component;
-
-    component mux4
-        port(
-            Input1          : in STD_LOGIC_VECTOR(31 downto 0);
-            Input2          : in STD_LOGIC_VECTOR(31 downto 0);
-            Input3          : in STD_LOGIC_VECTOR(31 downto 0);
-            Input4          : in STD_LOGIC_VECTOR(31 downto 0);
-            MuxControl      : in STD_LOGIC_VECTOR(1 downto 0);
-            MuxResult       : out STD_LOGIC_VECTOR(31 downto 0)
         );
     end component;
 
@@ -112,200 +97,300 @@ architecture struct of datapath is
         );
     end component;
 
-    -- Internal signal declarations for datapath routing
-    signal PCnext       : STD_LOGIC_VECTOR(31 downto 0);
-    signal PCEn         : STD_LOGIC;
-    signal PC           : STD_LOGIC_VECTOR(31 downto 0);
-    signal ALUOut       : STD_LOGIC_VECTOR(31 downto 0);
-    signal A, B         : STD_LOGIC_VECTOR(31 downto 0);
-    signal Instr        : STD_LOGIC_VECTOR(31 downto 0);
-    signal Data         : STD_LOGIC_VECTOR(31 downto 0);
-    signal A1, A2, A3   : STD_LOGIC_VECTOR(4 downto 0);
-    signal WD3          : STD_LOGIC_VECTOR(31 downto 0);
-    signal RD1          : STD_LOGIC_VECTOR(31 downto 0);
-    signal RD2          : STD_LOGIC_VECTOR(31 downto 0);
-    signal SignImm      : STD_LOGIC_VECTOR(31 downto 0);
-    signal SrcA         : STD_LOGIC_VECTOR(31 downto 0);
-    signal SrcB         : STD_LOGIC_VECTOR(31 downto 0);
-    signal ALUResult    : STD_LOGIC_VECTOR(31 downto 0);
-    signal PCJump       : STD_LOGIC_VECTOR(31 downto 0);
-    signal AdrInternal  : STD_LOGIC_VECTOR(31 downto 0);
-    signal ByteSelected : STD_LOGIC_VECTOR(31 downto 0);
-    signal WriteData    : STD_LOGIC_VECTOR(31 downto 0);
-    signal TakeBranch   : STD_LOGIC;
+    -- === INTERNAL SIGNALS ===
+    -- === FETCH STAGE SIGNALS ===
+    signal PCNextF              : STD_LOGIC_VECTOR(31 downto 0);
+    signal PCPlus4F             : STD_LOGIC_VECTOR(31 downto 0);
+    signal PCF                  : STD_LOGIC_VECTOR(31 downto 0);
+    signal InstrF               : STD_LOGIC_VECTOR(31 downto 0);
+    signal PCBranchF            : STD_LOGIC_VECTOR(31 downto 0);
+    signal PCJumpF              : STD_LOGIC_VECTOR(31 downto 0);
+
+    -- === DECODE STAGE SIGNALS ===
+    signal InstrD               : STD_LOGIC_VECTOR(31 downto 0);
+    signal PCPlus4D             : STD_LOGIC_VECTOR(31 downto 0);
+    signal SignImmD             : STD_LOGIC_VECTOR(31 downto 0);
+    signal RtD                  : STD_LOGIC_VECTOR(4 downto 0);
+    signal RdD                  : STD_LOGIC_VECTOR(4 downto 0);
+    signal SrcAD                : STD_LOGIC_VECTOR(31 downto 0);
+    signal WriteDataD           : STD_LOGIC_VECTOR(31 downto 0);
+    signal PCJumpD              : STD_LOGIC_VECTOR(31 downto 0);
+
+    -- === EXECUTE STAGE SIGNALS ===
+    signal PCPlus4E             : STD_LOGIC_VECTOR(31 downto 0);
+    signal SignImmE             : STD_LOGIC_VECTOR(31 downto 0);
+    signal RtE                  : STD_LOGIC_VECTOR(4 downto 0);
+    signal RdE                  : STD_LOGIC_VECTOR(4 downto 0);
+    signal SrcAE                : STD_LOGIC_VECTOR(31 downto 0);
+    signal SrcBE                : STD_LOGIC_VECTOR(31 downto 0);
+    signal WriteDataE           : STD_LOGIC_VECTOR(31 downto 0);
+    signal WriteRegE            : STD_LOGIC_VECTOR(4 downto 0);
+    signal ZeroE                : STD_LOGIC;
+    signal ALUOutE              : STD_LOGIC_VECTOR(31 downto 0);
+    signal PCBranchE            : STD_LOGIC_VECTOR(31 downto 0);
+    signal LuiResultE           : STD_LOGIC_VECTOR(31 downto 0);
+    signal ALUOutLuiE           : STD_LOGIC_VECTOR(31 downto 0);
+
+    signal RegWriteE            : STD_LOGIC;
+    signal MemToRegE            : STD_LOGIC;
+    signal MemWriteE            : STD_LOGIC;
+    signal BranchE              : STD_LOGIC;
+    signal ALUControlE          : STD_LOGIC_VECTOR(2 downto 0);
+    signal ALUSrcE              : STD_LOGIC;
+    signal RegDstE              : STD_LOGIC;
+    signal BranchBneE           : STD_LOGIC;
+    signal LoadByteE            : STD_LOGIC;
+    signal LuiE                 : STD_LOGIC;
+
+    -- === MEMORY STAGE SIGNALS ===
+    signal ZeroM                : STD_LOGIC;
+    signal ALUOutM              : STD_LOGIC_VECTOR(31 downto 0);
+    signal WriteDataM           : STD_LOGIC_VECTOR(31 downto 0);
+    signal WriteRegM            : STD_LOGIC_VECTOR(4 downto 0);
+    signal PCBranchM            : STD_LOGIC_VECTOR(31 downto 0);
+    signal ReadDataM            : STD_LOGIC_VECTOR(31 downto 0);
+
+    signal RegWriteM            : STD_LOGIC;
+    signal MemToRegM            : STD_LOGIC;
+    signal MemWriteM            : STD_LOGIC;
+    signal BranchM              : STD_LOGIC;
+    signal PCSrcM               : STD_LOGIC;
+    signal BranchBneM           : STD_LOGIC;
+    signal LoadByteM            : STD_LOGIC;
+
+    -- === WRITEBACK STAGE SIGNALS ===
+    signal ALUOutW              : STD_LOGIC_VECTOR(31 downto 0);
+    signal ReadDataW            : STD_LOGIC_VECTOR(31 downto 0);
+    signal WriteRegW            : STD_LOGIC_VECTOR(4 downto 0);
+    signal ResultW              : STD_LOGIC_VECTOR(31 downto 0);
+    signal ReadDataByteW         : STD_LOGIC_VECTOR(31 downto 0);
+
+    signal RegWriteW            : STD_LOGIC;
+    signal MemToRegW            : STD_LOGIC;
+    signal LoadByteW            : STD_LOGIC;
 
 begin
 
-    -- Branch condition evaluation: Branch(0) handles BEQ (Zero), Branch(1) handles BNE (not Zero)
-    TakeBranch <= (Branch(0) and ZERO) or (Branch(1) and not ZERO);
+    --######### FETCH #########
 
-    -- Master PC Write Enable signal combining unconditional writes and valid branch conditions
-    PCEn <= PCWrite or TakeBranch;
-
-    -- Program Counter Register
-    flopenr1: flopenr port map(
-        CLK         => CLK,
-        Reset       => Reset,
-        EN          => PCEn,
-        D           => PCnext,
-        Q           => PC
+    pc_mux: mux2 generic map(32) port map(
+        Input1     => PCPlus4F,
+        Input2     => PCBranchM,
+        MuxControl => PCSrcM,
+        MuxResult  => PCBranchF
     );
 
-    -- Memory Address Multiplexer: selects between Program Counter (Instruction Fetch) and ALUOut (Data Access)
-    mux2_1: mux2 port map(
-        Input1      => PC,
-        Input2      => ALUOut,
-        MuxControl  => IorD,
-        MuxResult   => AdrInternal 
+    pc_jump_mux: mux2 generic map(32) port map(
+        Input1     => PCBranchF,
+        Input2     => PCJumpD,
+        MuxControl => JumpD,
+        MuxResult  => PCJumpF
     );
 
-    ADR <= AdrInternal;
-
-    -- Instruction Register (IR) with write enable control
-    flopenr2: flopenr port map(
-        CLK         => CLK,
-        Reset       => Reset,
-        EN          => IRWrite,
-        D           => RD,
-        Q           => Instr
+    pc_jump_reg_mux: mux2 generic map(32) port map(
+        Input1     => PCJumpF,
+        Input2     => SrcAD,
+        MuxControl => JumpRegD,
+        MuxResult  => PCNextF
     );
 
-    -- Slicing MIPS Instruction fields
-    Opcode  <= Instr(31 downto 26);
-    Funct   <= Instr(5 downto 0);
-    A1      <= Instr(25 downto 21); -- rs field
-    A2      <= Instr(20 downto 16); -- rt field
-
-    -- Register Destination MUX: chooses between rt field (I-type) and rd field (R-type)
-    mux2_2: mux2
-    generic map(
-        WIDTH       => 5
-    )
-    port map(
-        Input1      => Instr(20 downto 16),
-        Input2      => Instr(15 downto 11),
-        MuxControl  => RegDst,
-        MuxResult   => A3 
+    pc_register: flopenr port map(
+        CLK   => CLK,
+        reset => Reset,
+        EN    => '1',
+        D     => PCNextF,
+        Q     => PCF
     );
 
-    -- Data Register (DR) storing raw content read from memory
-    flopenr3: flopenr port map(
-        CLK         => CLK,
-        Reset       => Reset,
-        EN          => '1',
-        D           => RD,
-        Q           => Data
+    ADR_Instr <= PCF;
+    InstrF    <= RD_Instr;
+
+    pc_adder: adder port map(
+        Input1  => PCF,
+        Input2  => X"00000004",
+        Output  => PCPlus4F
     );
 
-    -- Byte Selection Sub-module to extract a specific byte for partial load operations
-    byteselect1: byte_select port map(
-        Input           => Data,
-        ByteSelect      => Instr(1 downto 0),
-        ByteSelected    => ByteSelected
+    pipe_if_id: process(CLK, Reset)
+    begin
+        if Reset = '1' then
+            InstrD   <= (others => '0');
+            PCPlus4D <= (others => '0');
+        elsif rising_edge(CLK) then
+            InstrD   <= InstrF;
+            PCPlus4D <= PCPlus4F;
+        end if;
+    end process;
+
+    --######### DECODE #########
+
+    Opcode      <= InstrD(31 downto 26);
+    Funct       <= InstrD(5 downto 0);
+
+    RtD         <= InstrD(20 downto 16);
+    RdD         <= InstrD(15 downto 11);
+
+    PCJumpD     <= PCPlus4D(31 downto 28) & InstrD(25 downto 0) & "00";
+
+    register_file_d: register_file port map(
+        CLK     => CLK,                     WE3     => RegWriteW,   
+        A1      => InstrD(25 downto 21),    A2      => InstrD(20 downto 16),
+        A3      => WriteRegW,               WD3     => ResultW,           
+        RD1     => SrcAD,                   RD2     => WriteDataD
     );
 
-    -- MUX to select between full 32-bit Word Data and extracted Byte Data
-    mux2_5: mux2 port map(
-        Input1      => Data,
-        Input2      => ByteSelected,
-        MuxControl  => LoadByte,
-        MuxResult   => WriteData
-    ); 
-
-    -- Write Back Data MUX: selects between ALU execution output and loaded Memory Data
-    mux2_3: mux2 port map(
-        Input1      => ALUOut,
-        Input2      => WriteData,
-        MuxControl  => MemtoReg,
-        MuxResult   => WD3 
+    sign_extend: sign_extension port map(
+        A  => InstrD(15 downto 0),
+        Y  => SignImmD
     );
 
-    -- MIPS Central Register File
-    register_1: register_file port map(
-        CLK     => CLK,
-        WE3     => RegWrite,
-        A1      => A1,
-        A2      => A2,
-        A3      => A3,
-        WD3     => WD3,
-        RD1     => RD1,
-        RD2     => RD2
+    pipe_id_ie: process(CLK, Reset)
+    begin
+        if Reset = '1' then
+            RegWriteE       <= '0';
+            MemToRegE       <= '0';
+            MemWriteE       <= '0';
+            BranchE         <= '0';
+            ALUControlE     <= "000";
+            ALUSrcE         <= '0';
+            RegDstE         <= '0';
+            BranchBneE      <= '0';
+            LoadByteE       <= '0';
+            LuiE            <= '0';
+            SrcAE           <= (others => '0');
+            WriteDataE      <= (others => '0');
+            RtE             <= (others => '0');
+            RdE             <= (others => '0');
+            SignImmE        <= (others => '0');
+            PCPlus4E        <= (others => '0');
+        elsif rising_edge(CLK) then
+            RegWriteE       <= RegWriteD;
+            MemToRegE       <= MemToRegD;
+            MemWriteE       <= MemWriteD;
+            BranchE         <= BranchD;
+            ALUControlE     <= ALUControlD;
+            ALUSrcE         <= ALUSrcD;
+            RegDstE         <= RegDstD;
+            SrcAE           <= SrcAD;
+            WriteDataE      <= WriteDataD;
+            RtE             <= RtD;
+            RdE             <= RdD;
+            SignImmE        <= SignImmD;
+            PCPlus4E        <= PCPlus4D;
+            BranchBneE      <= BranchBneD;
+            LoadByteE       <= LoadByteD;
+            LuiE            <= LuiD;
+        end if;
+    end process;
+
+    --######### EXECUTE #########
+
+    rt_rd_mux: mux2 generic map(5) port map(
+        Input1     => RtE,
+        Input2     => RdE,
+        MuxControl => RegDstE,
+        MuxResult  => WriteRegE
     );
 
-    -- Pipeline/Multi-cycle intermediate Register A (Read Data 1 buffer)
-    flopenr4: flopenr port map(
-        CLK         => CLK,
-        Reset       => Reset,
-        EN          => '1',
-        D           => RD1,
-        Q           => A
+    rd2_signimm_mux: mux2 generic map(32) port map(
+        Input1     => WriteDataE,
+        Input2     => SignImmE,
+        MuxControl => ALUSrcE,
+        MuxResult  => SrcBE
     );
 
-    -- Pipeline/Multi-cycle intermediate Register B (Read Data 2 buffer)
-    flopenr5: flopenr port map(
-        CLK         => CLK,
-        Reset       => Reset,
-        EN          => '1',
-        D           => RD2,
-        Q           => B
+    LuiResultE      <= SignImmE(15 downto 0) & X"0000";
+
+    alu_inst: alu port map(
+        SrcA            => SrcAE,
+        SrcB            => SrcBE,
+        ALUControl      => ALUControlE,
+        Zero            => ZeroE,
+        ALUResult       => ALUOutLuiE
     );
 
-    WD <= B;
-
-    -- Sign Extension unit for 16-bit constants found in immediate instructions
-    extension: sign_or_zero_extension port map(
-        A           => Instr(15 downto 0),
-        SIGNNEXT    => '1',
-        Y           => SignImm
+    alu_lui_mux: mux2 generic map(32) port map(
+        Input1     => ALUOutLuiE,
+        Input2     => LuiResultE,
+        MuxControl => LuiE,
+        MuxResult  => ALUOutE
     );
 
-    -- ALU Source A MUX: routes either the PC value or Register Buffer A to the ALU
-    mux2_4: mux2 port map(
-        Input1      => PC,
-        Input2      => A,
-        MuxControl  => ALUSrcA,
-        MuxResult   => SrcA 
+    signimm_pc_adder: adder port map(
+        Input1  => (SignImmE(29 downto 0) & "00"),
+        Input2  => PCPlus4E,
+        Output  => PCBranchE
     );
 
-    -- ALU Source B MUX: selects between Register B, Constant 4 (PC increment), SignImm, or shifted SignImm
-    mux4_1: mux4 port map(
-        Input1      => B,
-        Input2      => x"00000004",
-        Input3      => SignImm,
-        Input4      => (SignImm(29 downto 0) & "00"),
-        MuxControl  => ALUSrcB,
-        MuxResult   => SrcB
+    pipe_ie_im: process(CLK, Reset)
+    begin
+        if Reset = '1' then
+            RegWriteM       <= '0';
+            MemToRegM       <= '0';
+            MemWriteM       <= '0';
+            BranchM         <= '0';
+            ZeroM           <= '0';
+            BranchBneM      <= '0';
+            LoadByteM       <= '0';
+            ALUOutM         <= (others => '0');
+            WriteDataM      <= (others => '0');
+            WriteRegM       <= (others => '0');
+            PCBranchM       <= (others => '0');
+        elsif rising_edge(CLK) then
+            RegWriteM       <= RegWriteE;
+            MemToRegM       <= MemToRegE;
+            MemWriteM       <= MemWriteE;
+            BranchM         <= BranchE;
+            ZeroM           <= ZeroE;
+            ALUOutM         <= ALUOutE;
+            WriteDataM      <= WriteDataE;
+            WriteRegM       <= WriteRegE;
+            PCBranchM       <= PCBranchE;
+            BranchBneM      <= BranchBneE;
+            LoadByteM       <= LoadByteE;
+        end if;
+    end process;
+
+    --######### MEMORY #########
+
+    PCSrcM      <= (BranchM and ZeroM) or (BranchBneM and not(ZeroM));
+    ADR_Data    <= ALUOutM;
+    WD_Data     <= WriteDataM;
+    WE_Data     <= MemWriteM;
+
+    pipe_im_iw: process(CLK, Reset)
+    begin
+        if Reset = '1' then
+            RegWriteW       <= '0';
+            MemToRegW       <= '0';
+            LoadByteW       <= '0';
+            ALUOutW         <= (others => '0');
+            WriteRegW       <= (others => '0');
+        elsif rising_edge(CLK) then
+            RegWriteW       <= RegWriteM;
+            MemToRegW       <= MemToRegM;
+            ALUOutW         <= ALUOutM;
+            WriteRegW       <= WriteRegM;
+            LoadByteW       <= LoadByteM;
+        end if;
+    end process;
+
+    --######### WRITEBACK #########
+    ReadDataM   <= RD_Data;
+
+    byte_selcet_inst: byte_select port map (
+        Input        => ReadDataM,          
+        ByteSelect   => ALUOutW(1 downto 0), 
+        ByteSelected => ReadDataByteW       
     );
 
-    -- Execution Core (ALU)
-    alu_1: alu port map(
-        SrcA => SrcA,
-        SrcB => SrcB,
-        ALUControl => ALUControl,
-        Zero => Zero,
-        ALUResult => ALUResult
-    );
+    ReadDataW   <= ReadDataByteW when LoadByteW = '1' else ReadDataM;
 
-    -- ALU Output Register to buffer computation results across clock cycles
-    flopenr6: flopenr port map(
-        CLK         => CLK,
-        Reset       => Reset,
-        EN          => '1',
-        D           => ALUResult,
-        Q           => ALUOut
-    );
-
-    -- Calculation of target absolute jump address (combines PC upper bits and shifted instruction immediate)
-    PCJump <= PC(31 downto 28) & Instr(25 downto 0) & "00";
-
-    -- PC Next Source MUX: Selects target source for the next PC state
-    mux4_2: mux4 port map(
-        Input1      => ALUResult,
-        Input2      => ALUOut,
-        Input3      => PCJump,
-        Input4      => A,
-        MuxControl  => PCSrc,
-        MuxResult   => PCnext
+    alu_rd_mux: mux2 generic map(32) port map(
+        Input1     => ALUOutW,
+        Input2     => ReadDataW,
+        MuxControl => MemToRegW,
+        MuxResult  => ResultW
     );
 
 end struct;

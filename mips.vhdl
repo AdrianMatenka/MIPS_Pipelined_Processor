@@ -1,25 +1,17 @@
-----------------------------------------------------------------------------------
--- Author: Adrian Mateńka
--- Date: 16.05.2026
--- Project Name: MIPS Multi-Cycle Processor
--- Module Name: mips - struct
--- Description: Core processor module integrating the Control Unit and the Datapath.
---              It exposes the external system memory interface (RAM) to the 
---              outside world, connecting signals like address, read/write data,
---              and memory write enable.
-----------------------------------------------------------------------------------
-
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
 
 entity mips is
     port(
-        CLK, Reset  : in  STD_LOGIC;
-        -- External memory interface
-        RD          : in  STD_LOGIC_VECTOR(31 downto 0);
-        WE          : out STD_LOGIC;
-        ADR         : out STD_LOGIC_VECTOR(31 downto 0);
-        WD          : out STD_LOGIC_VECTOR(31 downto 0)
+        CLK, RESET  : in  STD_LOGIC;
+        -- External data memory interface
+        RD_Data             : in  STD_LOGIC_VECTOR(31 downto 0);
+        WE_Data             : out STD_LOGIC;
+        ADR_Data            : out STD_LOGIC_VECTOR(31 downto 0);
+        WD_Data             : out STD_LOGIC_VECTOR(31 downto 0);
+        -- External data memory interface
+        ADR_Instr           : out STD_LOGIC_VECTOR(31 downto 0);
+        RD_Instr            : in  STD_LOGIC_VECTOR(31 downto 0)
     );
 end;
 
@@ -28,26 +20,21 @@ architecture struct of mips is
     component control_unit
         port(
             -- Inputs
-            CLK             : in STD_LOGIC;
-            Reset           : in STD_LOGIC;
-            Opcode          : in STD_LOGIC_VECTOR(5 downto 0);
-            Funct           : in STD_LOGIC_VECTOR(5 downto 0);
-            -- Multiplexer Selects
-            MemtoReg        : out STD_LOGIC;
-            RegDst          : out STD_LOGIC;
-            IorD            : out STD_LOGIC;
-            PCSrc           : out STD_LOGIC_VECTOR(1 downto 0);
-            ALUSrcB         : out STD_LOGIC_VECTOR(1 downto 0);
-            ALUSrcA         : out STD_LOGIC;
-            LoadByte        : out STD_LOGIC;
-            -- Register Enables
-            IRWrite         : out STD_LOGIC;
-            MemWrite        : out STD_LOGIC;
-            PCWrite         : out STD_LOGIC;
-            Branch          : out STD_LOGIC_VECTOR(1 downto 0);
-            RegWrite        : out STD_LOGIC;
-            -- ALU Decoder
-            ALUControl      : out STD_LOGIC_VECTOR(2 downto 0)
+            Opcode              : in STD_LOGIC_VECTOR(5 downto 0);
+            Funct               : in STD_LOGIC_VECTOR(5 downto 0);
+            -- Outputs
+            RegWriteD           : out STD_LOGIC;
+            MemToRegD           : out STD_LOGIC;
+            MemWriteD           : out STD_LOGIC;
+            BranchD             : out STD_LOGIC;
+            ALUControlD         : out STD_LOGIC_VECTOR(2 downto 0);
+            ALUSrcD             : out STD_LOGIC;
+            RegDstD             : out STD_LOGIC;
+            JumpD               : out STD_LOGIC;
+            BranchBneD          : out STD_LOGIC;
+            JumpRegD            : out STD_LOGIC;
+            LoadByteD           : out STD_LOGIC;
+            LuiD                : out STD_LOGIC
         );
     end component;
 
@@ -55,99 +42,97 @@ architecture struct of mips is
     component datapath
         port(
             -- Inputs
-            CLK             : in STD_LOGIC;
-            Reset           : in STD_LOGIC;
-
+            CLK                 : in STD_LOGIC;
+            Reset               : in STD_LOGIC;
             -- Signals from Control Unit
-            PCWrite         : in STD_LOGIC;
-            IRWrite         : in STD_LOGIC;
-            RegWrite        : in STD_LOGIC;
-            RegDst          : in STD_LOGIC;
-            MemtoReg        : in STD_LOGIC;
-            IorD            : in STD_LOGIC;
-            ALUSrcA         : in STD_LOGIC;
-            Branch          : in STD_LOGIC_VECTOR(1 downto 0);
-            LoadByte        : in STD_LOGIC;
-            ALUSrcB         : in STD_LOGIC_VECTOR(1 downto 0);
-            PCSrc           : in STD_LOGIC_VECTOR(1 downto 0);
-            ALUControl      : in STD_LOGIC_VECTOR(2 downto 0);
-
-            -- Signals from RAM memory
-            RD              : in STD_LOGIC_VECTOR(31 downto 0);
-            ADR             : out STD_LOGIC_VECTOR(31 downto 0);
-            WD              : out STD_LOGIC_VECTOR(31 downto 0);
-
+            RegWriteD           : in STD_LOGIC;
+            MemToRegD           : in STD_LOGIC;
+            MemWriteD           : in STD_LOGIC;
+            BranchD             : in STD_LOGIC;
+            ALUControlD         : in STD_LOGIC_VECTOR(2 downto 0);
+            ALUSrcD             : in STD_LOGIC;
+            RegDstD             : in STD_LOGIC;
+            JumpD               : in STD_LOGIC;
+            BranchBneD          : in STD_LOGIC;
+            JumpRegD            : in STD_LOGIC;
+            LoadByteD           : in STD_LOGIC;
+            LuiD                : in STD_LOGIC;
+            -- Signals from data memory
+            RD_Data             : in STD_LOGIC_VECTOR(31 downto 0);
+            ADR_Data            : out STD_LOGIC_VECTOR(31 downto 0);
+            WD_Data             : out STD_LOGIC_VECTOR(31 downto 0);
+            WE_Data             : out STD_LOGIC;
+            -- Signals from instruction memory
+            RD_Instr            : in STD_LOGIC_VECTOR(31 downto 0);
+            ADR_Instr           : out STD_LOGIC_VECTOR(31 downto 0);
             -- Back to Control Unit
-            Opcode          : out STD_LOGIC_VECTOR(5 downto 0);
-            Funct           : out STD_LOGIC_VECTOR(5 downto 0);
-            ZERO            : out STD_LOGIC
+            Opcode              : out STD_LOGIC_VECTOR(5 downto 0);
+            Funct               : out STD_LOGIC_VECTOR(5 downto 0)
         );
     end component;
 
     -- Internal control buses and status flags linking Control Unit and Datapath
-    signal MemtoReg        : STD_LOGIC;
-    signal RegDst          : STD_LOGIC;
-    signal IorD            : STD_LOGIC;
-    signal PCSrc           : STD_LOGIC_VECTOR(1 downto 0);
-    signal ALUSrcB         : STD_LOGIC_VECTOR(1 downto 0);
-    signal ALUSrcA         : STD_LOGIC;
-    signal IRWrite         : STD_LOGIC;
-    signal PCWrite         : STD_LOGIC;
-    signal Branch          : STD_LOGIC_VECTOR(1 downto 0);
-    signal RegWrite        : STD_LOGIC;
-    signal ALUControl      : STD_LOGIC_VECTOR(2 downto 0);
-    signal Opcode          : STD_LOGIC_VECTOR(5 downto 0);
-    signal Funct           : STD_LOGIC_VECTOR(5 downto 0);
-    signal ZERO            : STD_LOGIC;
-    signal LoadByte        : STD_LOGIC; 
+    signal RegWriteD           : STD_LOGIC;
+    signal MemToRegD           : STD_LOGIC;
+    signal MemWriteD           : STD_LOGIC;
+    signal BranchD             : STD_LOGIC;
+    signal ALUControlD         : STD_LOGIC_VECTOR(2 downto 0);
+    signal ALUSrcD             : STD_LOGIC;
+    signal RegDstD             : STD_LOGIC;
+    signal JumpD               : STD_LOGIC;
+    signal BranchBneD          : STD_LOGIC;
+    signal JumpRegD            : STD_LOGIC;
+    signal LoadByteD           : STD_LOGIC;
+    signal LuiD                : STD_LOGIC;
+    signal Opcode              : STD_LOGIC_VECTOR(5 downto 0);
+    signal Funct               : STD_LOGIC_VECTOR(5 downto 0);
 
 begin
 
-    -- Instantiating the Control Unit (Instruction Decoder / State Machine)
+    -- Instantiating the Control Unit
     control_unit1: control_unit
      port map(
-        CLK         => CLK,
-        Reset       => Reset,
-        Opcode      => Opcode,
-        Funct       => Funct,
-        MemtoReg    => MemtoReg,
-        RegDst      => RegDst,
-        IorD        => IorD,
-        PCSrc       => PCSrc,
-        ALUSrcB     => ALUSrcB,
-        ALUSrcA     => ALUSrcA,
-        LoadByte    => LoadByte,
-        IRWrite     => IRWrite,
-        MemWrite    => WE, -- Directly driving the external memory write enable port
-        PCWrite     => PCWrite,
-        Branch      => Branch,
-        RegWrite    => RegWrite,
-        ALUControl  => ALUControl
+        Opcode          => Opcode,
+        Funct           => Funct,
+        RegWriteD       => RegWriteD,
+        MemToRegD       => MemToRegD,
+        MemWriteD       => MemWriteD,
+        BranchD         => BranchD,
+        ALUControlD     => ALUControlD,
+        ALUSrcD         => ALUSrcD,
+        RegDstD         => RegDstD,
+        JumpD           => JumpD,
+        BranchBneD      => BranchBneD,
+        JumpRegD        => JumpRegD,
+        LoadByteD       => LoadByteD,
+        LuiD            => LuiD 
     );
 
     -- Instantiating the execution core (Datapath)
     datapath_inst1: datapath
      port map(
-        CLK         => CLK,
-        Reset       => Reset,
-        PCWrite     => PCWrite,
-        IRWrite     => IRWrite,
-        RegWrite    => RegWrite,
-        RegDst      => RegDst,
-        MemtoReg    => MemtoReg,
-        IorD        => IorD,
-        ALUSrcA     => ALUSrcA,
-        Branch      => Branch,
-        LoadByte    => LoadByte,
-        ALUSrcB     => ALUSrcB,
-        PCSrc       => PCSrc,
-        ALUControl  => ALUControl,
-        RD          => RD,  -- External RAM data input
-        ADR         => ADR, -- External RAM target address output
-        WD          => WD,  -- External RAM write data output
-        Opcode      => Opcode,
-        Funct       => Funct,
-        ZERO        => ZERO
+        CLK             => CLK,
+        RESET           => RESET,
+        RegWriteD       => RegWriteD,
+        MemToRegD       => MemToRegD,
+        MemWriteD       => MemWriteD,
+        BranchD         => BranchD,
+        ALUControlD     => ALUControlD,
+        ALUSrcD         => ALUSrcD,
+        RegDstD         => RegDstD,
+        JumpD           => JumpD,
+        BranchBneD      => BranchBneD,
+        JumpRegD        => JumpRegD,
+        LoadByteD       => LoadByteD,
+        LuiD            => LuiD,   
+        RD_Data         => RD_Data,
+        ADR_Data        => ADR_Data,
+        WD_Data         => WD_Data,
+        WE_Data         => WE_Data,
+        RD_Instr        => RD_Instr,
+        ADR_Instr       => ADR_Instr,
+        Opcode          => Opcode,
+        Funct           => Funct
     );
 
 end struct;

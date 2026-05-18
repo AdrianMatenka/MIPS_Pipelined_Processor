@@ -1,13 +1,3 @@
-----------------------------------------------------------------------------------
--- Author: Adrian Mateńka
--- Date: 16.05.2026
--- Project Name: MIPS Multi-Cycle Processor
--- Module Name: byte_select - struct
--- Description: Byte selection unit used for executing byte-load instructions 
---              (e.g., lbu). Extracts a specific 8-bit byte from a 32-bit word 
---              and zero-extends it to match the full register width.
-----------------------------------------------------------------------------------
-
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
 use IEEE.NUMERIC_STD.ALL;
