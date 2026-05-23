@@ -19,7 +19,8 @@ entity control_unit is
         BranchBneD          : out STD_LOGIC;
         JumpRegD            : out STD_LOGIC;
         LoadByteD           : out STD_LOGIC;
-        LuiD                : out STD_LOGIC
+        LuiD                : out STD_LOGIC;
+        ExtSelD             : out STD_LOGIC
     );
 end;
 
@@ -41,6 +42,7 @@ begin
         JumpRegD        <= '0';
         LoadByteD       <= '0';
         LuiD            <= '0';
+        ExtSelD         <= '0';
 
         case Opcode is
             -- Load Word (LW)
@@ -65,10 +67,12 @@ begin
             when "001101" =>    RegWriteD           <= '1';
                                 ALUControlD         <= "001";
                                 ALUSrcD             <= '1';
+                                ExtSelD             <= '1';
             -- Xor Immediate (Xori)
             when "001110" =>    RegWriteD           <= '1';
                                 ALUControlD         <= "100";
                                 ALUSrcD             <= '1';
+                                ExtSelD             <= '1';
             -- Branch if not Equal (BNE)
             when "000101" =>    ALUControlD         <= "110";
                                 BranchBneD          <= '1';
@@ -93,7 +97,7 @@ begin
                                     when "100101"   => ALUControlD <= "001";    -- or
                                     when "101010"   => ALUControlD <= "111";    -- slt
                                     when "000110"   => ALUControlD <= "011";    -- srlv
-                                    when "001000" =>    JumpRegD    <= '1';
+                                    when "001000" =>    JumpRegD    <= '1';     -- JR
                                                         RegWriteD   <= '0';
                                                         ALUControlD <= "000";
                                     when others     => ALUControlD <= "000";
