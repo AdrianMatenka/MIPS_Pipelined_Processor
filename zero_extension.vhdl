@@ -2,7 +2,7 @@ library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
 use IEEE.NUMERIC_STD.ALL;
 
-entity sign_or_zero_extension is
+entity zero_extension is
     generic (
         WIDTH_IN            : integer := 16;
         WIDTH_OUT           : INTEGER := 32
@@ -14,7 +14,7 @@ entity sign_or_zero_extension is
     );
 end;
 
-architecture struct of sign_or_zero_extension is
+architecture struct of zero_extension is
 begin
     
     -- Concatenate the duplicated extension bits with the original input vector

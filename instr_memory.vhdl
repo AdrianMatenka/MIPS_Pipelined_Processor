@@ -35,20 +35,17 @@ architecture behave of instr_memory is
 
 begin
 
-    -- Synchronous read process
-    process(CLK)
+    process(A)
         variable raw_index : integer;
     begin
-        if rising_edge(CLK) then
-            if is_X(A) then
+        if is_X(A) then
+            RD <= (others => '0');
+        else
+            raw_index := to_integer(unsigned(A(31 downto 2)));
+            if (raw_index > 63 or raw_index < 0) then
                 RD <= (others => '0');
             else
-                raw_index := to_integer(unsigned(A(31 downto 2)));
-                if (raw_index > 63 or raw_index < 0) then
-                    RD <= (others => '0'); -- Return zero if address is out of bounds
-                else
-                    RD <= RAM(raw_index);  -- Data available on the next clock cycle
-                end if;
+                RD <= RAM(raw_index);
             end if;
         end if;
     end process;
